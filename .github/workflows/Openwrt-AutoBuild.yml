@@ -120,7 +120,10 @@ jobs:
         TAG_DATE="$( echo ${TAG_INFO} | jq -r '.data.repository.refs.nodes[] | select(.name | startswith("v25")) | .target.tagger.date' | head -n 1)"
         if [[ $(( ($(date +%s) - $(date -d "$TAG_DATE" +%s)) / 86400 )) -lt 10 || "${{ contains(github.event.action, 'tags') }}" == "true" ]]; then
         REPO_BRANCH="$( echo ${TAG_INFO} | jq -r '.data.repository.refs.nodes[].name' | grep v25 | head -n 1)"
-        # 无 TOKEN_KIDDIN9 时 GraphQL 返回 401，这里兜底到稳定分支
+        # 无 TOKEN_KIDDIN9 时 GraphQL 返回 401：改用 REST 取最新 v25 正式标签，与上游构建口径一致
+        if [ -z "$REPO_BRANCH" ]; then
+          REPO_BRANCH="$(curl -s "https://api.github.com/repos/openwrt/openwrt/tags?per_page=100" | jq -r '.[].name' | grep -E '^v25\.' | head -n 1)"
+        fi
         [ -n "$REPO_BRANCH" ] || REPO_BRANCH="openwrt-25.12"
         #REPO_BRANCH="openwrt-25.12"
         else
