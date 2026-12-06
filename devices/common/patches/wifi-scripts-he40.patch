@@ -1,0 +1,92 @@
+diff --git a/package/network/config/wifi-scripts/files-ucode/usr/share/schema/wireless.wifi-device.json b/package/network/config/wifi-scripts/files-ucode/usr/share/schema/wireless.wifi-device.json
+index 0697e65..72f7f92 100644
+--- a/package/network/config/wifi-scripts/files-ucode/usr/share/schema/wireless.wifi-device.json
++++ b/package/network/config/wifi-scripts/files-ucode/usr/share/schema/wireless.wifi-device.json
+@@ -355,9 +355,9 @@
+ 			"type": "string",
+ 			"enum": [
+ 				"NOHT", "HT20", "HT40-", "HT40+", "HT40",
+-				"VHT20", "VHT40", "VHT80", "VHT160",
+-				"HE20", "HE40", "HE80", "HE160",
+-				"EHT20", "EHT40", "EHT80", "EHT160", "EHT320" ]
++				"VHT20", "VHT40", "VHT40-", "VHT40+", "VHT80", "VHT160",
++				"HE20", "HE40", "HE40-", "HE40+", "HE80", "HE160",
++				"EHT20", "EHT40", "EHT40-", "EHT40+", "EHT80", "EHT160", "EHT320" ]
+ 		},
+ 		"hwmode": {
+ 			"type": "alias",
+diff --git a/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc b/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc
+index 2742552..3220d45 100644
+--- a/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc
++++ b/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc
+@@ -158,7 +158,7 @@ function device_htmode_append(config) {
+ 			config.ieee80211n = 1;
+ 			config.ht_capab = '';
+ 		}
+-		if (config.htmode in [ 'HT40', 'HT40+', 'HT40-', 'VHT40', 'VHT80', 'VHT160', 'HE40', 'HE80', 'HE160', 'EHT40', 'EHT80', 'EHT160' ]) {
++		if (config.htmode in [ 'HT40', 'HT40+', 'HT40-', 'VHT40', 'VHT40+', 'VHT40-', 'VHT80', 'VHT160', 'HE40', 'HE40+', 'HE40-', 'HE80', 'HE160', 'EHT40', 'EHT40+', 'EHT40-', 'EHT80', 'EHT160' ]) {
+ 			config.ieee80211n = 1;
+ 			if (!config.channel)
+ 				config.ht_capab = '[HT40+]';
+@@ -184,7 +184,11 @@ function device_htmode_append(config) {
+ 						break;
+ 
+ 					default:
+-						if (config.channel < 7)
++						if (config.htmode in [ 'HT40+', 'VHT40+', 'HE40+', 'EHT40+' ])
++							config.ht_capab = '[HT40+]';
++						else if (config.htmode in [ 'HT40-', 'VHT40-', 'HE40-', 'EHT40-' ])
++							config.ht_capab = '[HT40-]';
++						else if (config.channel < 7)
+ 							config.ht_capab = '[HT40+]';
+ 						else
+ 							config.ht_capab = '[HT40-]';
+@@ -233,6 +237,17 @@ function device_htmode_append(config) {
+ 	case 'EHT40':
+ 		config.vht_oper_centr_freq_seg0_idx = config.channel + (((config.channel / 4) + config.channel_offset) % 2 ? 2 : -2);
+ 		break;
++	case 'VHT40+':
++	case 'HE40+':
++	case 'EHT40+':
++		config.vht_oper_centr_freq_seg0_idx = config.channel + 2;
++		break;
++
++	case 'VHT40-':
++	case 'HE40-':
++	case 'EHT40-':
++		config.vht_oper_centr_freq_seg0_idx = config.channel - 2;
++		break;
+ 
+ 	case 'VHT80':
+ 	case 'HE80':
+diff --git a/package/network/config/wifi-scripts/files/lib/netifd/wireless/mac80211.sh b/package/network/config/wifi-scripts/files/lib/netifd/wireless/mac80211.sh
+index 30d08a3..9bb8655 100755
+--- a/package/network/config/wifi-scripts/files/lib/netifd/wireless/mac80211.sh
++++ b/package/network/config/wifi-scripts/files/lib/netifd/wireless/mac80211.sh
+@@ -166,7 +166,7 @@ mac80211_hostapd_setup_base() {
+ 		ht_capab=
+ 		case "$htmode" in
+ 			VHT20|HT20|HE20|EHT20) ;;
+-			HT40*|VHT40|VHT80|VHT160|HE40|HE80|HE160|EHT40|EHT80|EHT160)
++			HT40*|VHT40|VHT40+|VHT40-|VHT80|VHT160|HE40|HE40+|HE40-|HE80|HE160|EHT40|EHT40+|EHT40-|EHT80|EHT160)
+ 				case "$hwmode" in
+ 					a)
+ 						case "$(( (($channel / 4) + $chan_ofs) % 2 ))" in
+@@ -178,6 +178,8 @@ mac80211_hostapd_setup_base() {
+ 						case "$htmode" in
+ 							HT40+) ht_capab="[HT40+]";;
+ 							HT40-) ht_capab="[HT40-]";;
++							VHT40+|HE40+|EHT40+) ht_capab="[HT40+]";;
++							VHT40-|HE40-|EHT40-) ht_capab="[HT40-]";;
+ 							*)
+ 								if [ "$channel" -lt 7 ]; then
+ 									ht_capab="[HT40+]"
+@@ -243,7 +245,7 @@ mac80211_hostapd_setup_base() {
+ 	idx="$channel"
+ 	case "$htmode" in
+ 		VHT20|HE20|EHT20) enable_ac=1;;
+-		VHT40|HE40|EHT40)
++		VHT40|VHT40+|VHT40-|HE40|HE40+|HE40-|EHT40|EHT40+|EHT40-)
+ 			case "$(( (($channel / 4) + $chan_ofs) % 2 ))" in
+ 				1) idx=$(($channel + 2));;
+ 				0) idx=$(($channel - 2));;
