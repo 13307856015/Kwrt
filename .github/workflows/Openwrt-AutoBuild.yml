@@ -117,18 +117,14 @@ jobs:
         TAG_INFO="$(curl -gs -H 'Content-Type: application/json' \
            -H "Authorization: Bearer ${{ secrets.TOKEN_KIDDIN9 }}" \
            -X POST -d '{ "query": "query {repository(owner: \"openwrt\", name: \"openwrt\") {refs(refPrefix: \"refs/tags/\", first: 4, orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) {nodes {name target { ... on Tag {tagger {date}}}}}}}"}' https://api.github.com/graphql)"
-        TAG_DATE="$( echo ${TAG_INFO} | jq -r '.data.repository.refs.nodes[] | select(.name | startswith("v25")) | .target.tagger.date' | head -n 1)"
-        if [[ $(( ($(date +%s) - $(date -d "$TAG_DATE" +%s)) / 86400 )) -lt 10 || "${{ contains(github.event.action, 'tags') }}" == "true" ]]; then
-        REPO_BRANCH="$( echo ${TAG_INFO} | jq -r '.data.repository.refs.nodes[].name' | grep v25 | head -n 1)"
-        # 无 TOKEN_KIDDIN9 时 GraphQL 返回 401：改用 REST 取最新 v25 正式标签，与上游构建口径一致
+        REPO_BRANCH="$( echo ${TAG_INFO} | jq -r '.data.repository.refs.nodes[].name' 2>/dev/null | grep -E '^v25\.' | head -n 1)"
+        # 无 TOKEN_KIDDIN9 时 GraphQL 返回 401；GitHub REST API 匿名还会限流，因此直接用 git ls-remote 取最新 v25.12.x 正式标签。
+        # 必须固定在发布 tag 上：开发分支 openwrt-25.12 会漂移，导致 devices/common/patches/imagebuilder.patch 的 include/image.mk hunk 失败。
         if [ -z "$REPO_BRANCH" ]; then
-          REPO_BRANCH="$(curl -s "https://api.github.com/repos/openwrt/openwrt/tags?per_page=100" | jq -r '.[].name' | grep -E '^v25\.' | head -n 1)"
+          REPO_BRANCH="$(git ls-remote --tags --refs https://github.com/openwrt/openwrt 'refs/tags/v25.12.*' | awk -F'/' '{print $NF}' | grep -E '^v25\.12\.[0-9]+$' | sort -V | tail -n 1)"
         fi
-        [ -n "$REPO_BRANCH" ] || REPO_BRANCH="openwrt-25.12"
-        #REPO_BRANCH="openwrt-25.12"
-        else
-        REPO_BRANCH="openwrt-25.12"
-        fi
+        [ -n "$REPO_BRANCH" ] || REPO_BRANCH="v25.12.6"
+        echo "SOURCE REF: $REPO_BRANCH"
         #echo "CONFIG_VERSION_REPO=\"https://dl.openwrt.ai/releases/`echo $REPO_BRANCH  | cut -d . -f 1,2 | sed -e 's/^v//'`\"">>devices/common/.config
         if [[ ! "${{ env.REPO_BRANCH }}" && "$REPO_URL" == "https://github.com/openwrt/openwrt" ]]; then
             git clone $REPO_URL -b $REPO_BRANCH openwrt
