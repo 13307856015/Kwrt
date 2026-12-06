@@ -40,7 +40,8 @@ git_clone_path openwrt-25.12 https://github.com/immortalwrt/immortalwrt package/
 echo "$(date +"%s")" >version.date
 sed -i '/$(curdir)\/compile:/c\$(curdir)/compile: package/opkg/host/compile' package/Makefile
 # 精简版默认包：去掉 Kwrt 全家桶（advancedplus / wizard / syscontrol / upnp / fan / wifihistory 等）
-sed -i "s/DEFAULT_PACKAGES:=/DEFAULT_PACKAGES:=luci-base luci-compat luci-lib-ipkg luci-lib-fs luci-app-firewall luci-app-package-manager wget-ssl curl bash block-mount resolveip /" include/target.mk
+# 保留 kmod-tun / kmod-inet-diag：OpenClash 的 TUN 与 fake-ip 模式需要，且必须与内核同批编译（官方源的 kmod 与本固件 struct module 布局不兼容）
+sed -i "s/DEFAULT_PACKAGES:=/DEFAULT_PACKAGES:=luci-base luci-compat luci-lib-ipkg luci-lib-fs luci-app-firewall luci-app-package-manager wget-ssl curl bash block-mount resolveip kmod-tun kmod-inet-diag /" include/target.mk
 
 sed -i "s/^.*vermagic$/\techo '1' > \$(LINUX_DIR)\/.vermagic/" include/kernel-defaults.mk
 
