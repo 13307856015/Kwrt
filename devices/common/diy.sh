@@ -40,8 +40,13 @@ git_clone_path openwrt-25.12 https://github.com/immortalwrt/immortalwrt package/
 echo "$(date +"%s")" >version.date
 sed -i '/$(curdir)\/compile:/c\$(curdir)/compile: package/opkg/host/compile' package/Makefile
 # 精简版默认包：去掉 Kwrt 全家桶（advancedplus / wizard / syscontrol / upnp / fan / wifihistory 等）
-# 保留 kmod-tun / kmod-inet-diag：OpenClash 的 TUN 与 fake-ip 模式需要，且必须与内核同批编译（官方源的 kmod 与本固件 struct module 布局不兼容）
-sed -i "s/DEFAULT_PACKAGES:=/DEFAULT_PACKAGES:=luci-base luci-compat luci-lib-ipkg luci-lib-fs luci-app-firewall luci-app-package-manager wget-ssl curl bash block-mount resolveip kmod-tun kmod-inet-diag /" include/target.mk
+# 内核模块必须与固件同批编译（外部 kmod 会因 struct module 布局不一致而加载失败），故一次带齐常用 kmod
+KEEP_PKGS="luci-base luci-compat luci-lib-ipkg luci-lib-fs luci-app-firewall luci-app-package-manager wget-ssl curl bash block-mount resolveip"
+KEEP_PKGS="$KEEP_PKGS kmod-tun kmod-inet-diag kmod-nft-tproxy kmod-nft-socket kmod-nf-tproxy kmod-ipt-tproxy kmod-nf-conntrack kmod-nf-flow kmod-nf-nathelper"
+KEEP_PKGS="$KEEP_PKGS kmod-br-netfilter kmod-nft-core kmod-nft-nat kmod-ipt-core kmod-ipt-nat kmod-ipt-ipset kmod-ifb kmod-macvlan kmod-dummy"
+KEEP_PKGS="$KEEP_PKGS kmod-usb-storage kmod-usb-net kmod-usb-net-rtl8152 kmod-usb3 kmod-fs-ext4 kmod-fs-vfat kmod-fs-exfat kmod-nls-utf8 kmod-sdhci kmod-usb-serial kmod-usb-serial-ch341"
+KEEP_PKGS="$KEEP_PKGS kmod-wireguard kmod-sched-cake kmod-sched-core kmod-pppoe kmod-ppp"
+sed -i "s#DEFAULT_PACKAGES:=#DEFAULT_PACKAGES:=$KEEP_PKGS #" include/target.mk
 
 sed -i "s/^.*vermagic$/\techo '1' > \$(LINUX_DIR)\/.vermagic/" include/kernel-defaults.mk
 
